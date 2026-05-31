@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ត្រៀមប្រឡងឌីប្លូម - Flashcards</title>
+    
+    <script src="https://js.puter.com/v2/"></script>
+    
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+    <link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #1a73e8; --bg-color: #f0f4f8; --card-bg: #ffffff;
+            --text-main: #333333; --gold-a: #ffc107;
+            --admin-bg: #121212; --admin-panel: #1e1e24;
+            --admin-border: #8a2be2; --admin-text: #e0e0e0;
+        }
+
+        body {
+            font-family: 'Kantumruy Pro', sans-serif;
+            background: linear-gradient(135deg, var(--bg-color) 0%, #d9e2ec 100%);
+            min-height: 100vh; margin: 0; display: flex;
+            flex-direction: column; align-items: center; overflow-x: hidden;
+        }
+
+        /* Header & Wishing Text */
+        .header { width: 100%; padding: 15px; text-align: center; position: relative; box-sizing: border-box; }
+        .wish-text {
+            color: var(--primary); font-size: 1.2rem; font-weight: 700;
+            text-shadow: 0 0 10px rgba(26, 115, 232, 0.3); animation: pulseText 2s infinite; margin-top: 15px;
+        }
+        @keyframes pulseText {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); color: var(--gold-a); text-shadow: 0 0 15px rgba(255, 193, 7, 0.6); }
+            100% { transform: scale(1); }
+        }
+
+        /* Admin Login Button */
+        .admin-btn {
+            position: absolute; top: 10px; right: 15px; background: rgba(26, 115, 232, 0.1);
+            border: 2px solid var(--primary); color: var(--primary); padding: 6px 15px;
+            border-radius: 20px; cursor: pointer; font-family: inherit; font-weight: bold;
+            font-size: 0.9rem; transition: all 0.3s ease; z-index: 100;
+        }
+        .admin-btn:hover { background: var(--primary); color: white; box-shadow: 0 4px 10px rgba(26, 115, 232, 0.3); }
+
+        /* Flashcard Container */
+        .flashcard-wrapper {
+            perspective: 1000px; width: 95%; max-width: 600px; margin: 20px auto;
+            flex-grow: 1; display: flex; align-items: center;
+        }
+        .flashcard {
+            width: 100%; height: 65vh; max-height: 500px; position: relative;
+            transition: transform 0.6s cubic-bezier(0.4, 0.2, 0.2, 1); transform-style: preserve-3d; cursor: pointer;
+        }
+        .flashcard.is-flipped { transform: rotateY(180deg); }
+
+        .card-face {
+            position: absolute; width: 100%; height: 100%; backface-visibility: hidden;
+            -webkit-backface-visibility: hidden; display: flex; flex-direction: column;
+            padding: 50px 20px 20px 20px; box-sizing: border-box; border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.15); font-size: 1.15rem; border: 2px solid transparent;
+        }
+        .card-front { background: var(--card-bg); color: var(--text-main); border-color: rgba(26, 115, 232, 0.2); }
+        .card-back { background: var(--primary); color: white; transform: rotateY(180deg); }
+
+        .card-text-container {
+            width: 100%; height: 100%; margin: auto; overflow-y: auto; white-space: pre-wrap; 
+            line-height: 1.8; text-align: left; padding-right: 5px; display: flex; align-items: center;
+        }
+        .card-text-container span { width: 100%; }
+
+        .card-text-container::-webkit-scrollbar { width: 4px; }
+        .card-text-container::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.2); border-radius: 10px; }
+        .card-back .card-text-container::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.4); }
+
+        .card-label { position: absolute; top: 15px; left: 20px; font-size: 0.85rem; opacity: 0.7; font-weight: bold; }
+
+        /* Controls */
+        .controls { display: flex; gap: 15px; margin-bottom: 15px; justify-content: center; flex-wrap: wrap;}
+        .btn {
+            background: var(--primary); color: white; border: none; padding: 12px 20px;
+            border-radius: 30px; font-size: 0.95rem; cursor: pointer; font-family: inherit;
+            font-weight: bold; box-shadow: 0 4px 15px rgba(26, 115, 232, 0.3); transition: 0.2s;
+            flex: 1; min-width: 130px; max-width: 180px; text-align: center;
+        }
+        .btn:active { transform: scale(0.95); }
+        .counter { margin-bottom: 20px; color: #666; font-weight: bold; }
+
+        /* Modals */
+        .modal {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8); backdrop-filter: blur(5px); justify-content: center; align-items: center; z-index: 1000;
+        }
+        .modal-content { background: white; padding: 25px; border-radius: 20px; width: 90%; max-width: 400px; box-sizing: border-box; }
+        input { width: 100%; padding: 12px; margin: 15px 0; border: 2px solid #e0e0e0; border-radius: 10px; box-sizing: border-box; }
+
+        /* Admin Dashboard */
+        .admin-dashboard {
+            background: var(--admin-bg); width: 95%; max-width: 1000px; height: 90vh;
+            border-radius: 15px; display: flex; flex-direction: row; overflow: hidden;
+            box-shadow: 0 0 30px rgba(138, 43, 226, 0.2); border: 1px solid rgba(138, 43, 226, 0.3);
+        }
+        .admin-left { flex: 2; padding: 20px; display: flex; flex-direction: column; border-right: 1px solid rgba(255,255,255,0.1); overflow-y: auto;}
+        .admin-title { color: #fff; margin: 0 0 15px 0; font-size: 1.1rem; display: flex; align-items: center; gap: 10px; }
+        .admin-title span { color: var(--admin-border); }
+        .chat-box { background: var(--admin-panel); border: 1px solid rgba(138, 43, 226, 0.4); border-radius: 10px; flex-grow: 1; padding: 15px; display: flex; flex-direction: column; gap: 15px; min-height: 250px;}
+        .ai-msg { background: rgba(138, 43, 226, 0.15); border: 1px solid rgba(138, 43, 226, 0.5); color: #e0e0e0; padding: 10px 15px; border-radius: 10px; font-size: 0.9rem; line-height: 1.5; }
+        .admin-textarea { width: 100%; height: 100%; flex-grow: 1; background: #1a1a1a; border: none; color: #fff; resize: none; padding: 10px; border-radius: 5px; font-family: inherit; line-height: 1.8;}
+        .admin-textarea:focus { outline: none; }
+        .admin-input-wrap { display: flex; background: #1a1a1a; border-radius: 8px; margin-top: 15px; border: 1px solid #333; padding: 5px; }
+        .admin-send-btn { background: #333; color: white; border: none; padding: 12px 20px; border-radius: 5px; cursor: pointer; font-weight: bold;}
+        .admin-send-btn:hover { background: var(--admin-border); }
+        
+        .admin-right { flex: 1; background: #18181e; padding: 20px; display: flex; flex-direction: column; gap: 15px; overflow-y: auto; }
+        .admin-action-btn { background: transparent; border: 1px solid #444; color: white; padding: 15px; border-radius: 8px; cursor: pointer; transition: 0.3s; text-align: left; font-family: inherit; font-size: 1rem;}
+        .admin-action-btn:hover { border-color: var(--admin-border); background: rgba(138,43,226,0.1); }
+        
+        /* New Button Styles */
+        .btn-live { border-color: #34a853; color: #34a853; text-align: center; font-weight: bold;}
+        .btn-live:hover { background: #34a853; color: white; }
+        
+        .btn-play { border-color: #4285f4; color: #4285f4; text-align: center; font-weight: bold;}
+        .btn-play:hover { background: #4285f4; color: white; }
+        
+        .btn-logout { border-color: #ff4757; color: #ff4757; text-align: center;}
+        .btn-logout:hover { background: #ff4757; color: white; }
+        
+        .link-box { background: #000; border: 1px dashed var(--admin-border); color: #fff; padding: 15px; border-radius: 8px; word-break: break-all; font-size: 0.85rem; display: none; }
+
+        @media (max-width: 768px) {
+            .admin-dashboard { width: 100%; height: 100vh; border-radius: 0; flex-direction: column; overflow-y: auto; border: none; }
+            .admin-left { border-right: none; border-bottom: 2px solid #333; flex: none; height: 60vh;}
+            .admin-right { flex: none; height: auto; padding-bottom: 40px; }
+            .card-text-container { font-size: 1.05rem; }
+            .flashcard { height: 70vh; max-height: none; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <button class="admin-btn" onclick="openLogin()">Admin</button>
+        <div class="wish-text">✨ ជូនពរឲ្យប្រឡងជាប់និទ្ទេស A ទាំងអស់គ្នា! ✨</div>
+    </div>
+
+    <div class="flashcard-wrapper">
+        <div class="flashcard" id="flashcard" onclick="flipCard()">
+            <div class="card-face card-front">
+                <span class="card-label">សំណួរ (Question)</span>
+                <div class="card-text-container"><span id="question-text">កំពុងទាញយកទិន្នន័យ...</span></div>
+            </div>
+            <div class="card-face card-back">
+                <span class="card-label" style="color: rgba(255,255,255,0.7);">ចម្លើយ (Answer)</span>
+                <div class="card-text-container"><span id="answer-text">...</span></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button class="btn" style="background: #9aa0a6; color: #202124;" onclick="prevCard()">&larr; ថយក្រោយ</button>
+        <button class="btn" onclick="nextCard()">បន្ទាប់ (Next) &rarr;</button>
+    </div>
+    
+    <div class="counter" id="card-counter">0 / 0</div>
+
+    <div class="modal" id="loginModal">
+        <div class="modal-content" style="text-align: center;">
+            <h2>Admin Login</h2>
+            <input type="password" id="adminPass" placeholder="បញ្ចូល Password...">
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+                <button class="btn" onclick="checkLogin()">ចូល (Login)</button>
+                <button class="btn" onclick="closeModal('loginModal')" style="background: #e0e0e0; color: #333;">បោះបង់</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="setupModal">
+        <div class="admin-dashboard">
+            <div class="admin-left">
+                <h3 class="admin-title"><span>🤖</span> Chat ផ្ទាល់ជាមួយ AI</h3>
+                <div class="chat-box">
+                    <div class="ai-msg">សួស្តី! សូម Paste អត្ថបទ ឬមេរៀនរបស់អ្នកមកទីនេះ ខ្ញុំនឹងបំប្លែងវាជា Flashcards។</div>
+                    <textarea class="admin-textarea" id="aiInput" placeholder="បញ្ជូលអត្ថបទនៅទីនេះ..."></textarea>
+                </div>
+                <div class="admin-input-wrap">
+                    <button class="admin-send-btn" id="generateBtn" onclick="generateWithAI()" style="width: 100%;">ផ្ញើទៅ AI (បង្កើត Flashcards)</button>
+                </div>
+            </div>
+            <div class="admin-right">
+                <h3 class="admin-title" style="font-size: 1rem;">គ្រប់គ្រងទិន្នន័យ</h3>
+                
+                <button class="admin-action-btn btn-live" id="saveHostBtn" onclick="hostRoom()">🔴 Save & Host Room</button>
+                
+                <button class="admin-action-btn btn-play" onclick="closeModal('setupModal')">▶️ លេងសាកល្បង (Play)</button>
+                
+                <div class="link-box" id="hostLinkBox"></div>
+                <div style="margin-top: auto;">
+                    <button class="admin-action-btn btn-logout" onclick="logoutAdmin()" style="width: 100%;">🚪 ចាកចេញ (Logout)</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let flashcards = [];
+        let currentIndex = 0;
+        let currentRoomId = null;
+
+        // Firebase Config (Realtime Database)
+        const firebaseConfig = {
+            apiKey: "AIzaSyC_-qdQBjZa5schqfYJ0UwFf6MLB411_N0",
+            authDomain: "b-flashcard.firebaseapp.com",
+            databaseURL: "https://b-flashcard-default-rtdb.firebaseio.com", 
+            projectId: "b-flashcard",
+            storageBucket: "b-flashcard.firebasestorage.app",
+            messagingSenderId: "847071740996",
+            appId: "1:847071740996:web:74db8e38e52fca70ef2811",
+            measurementId: "G-4G688070T6"
+        };
+        
+        if (!firebase.apps.length) { firebase.initializeApp(firebaseConfig); }
+        const db = firebase.database();
+
+        window.onload = async () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            currentRoomId = urlParams.get('room');
+            await loadFromDatabase();
+            updateCardDisplay();
+        };
+
+        async function loadFromDatabase() {
+            try {
+                const roomDoc = currentRoomId ? currentRoomId : "diploma_default";
+                const snapshot = await db.ref('flashcards_rooms/' + roomDoc).once('value');
+                
+                if (snapshot.exists() && snapshot.val().cards) {
+                    flashcards = snapshot.val().cards;
+                } else {
+                    flashcards = [{ q: "សូមស្វាគមន៍មកកាន់ Flashcard", a: currentRoomId ? "មិនមានទិន្នន័យក្នុងបន្ទប់នេះទេ" : "សូម Admin ចូលរៀបចំមេរៀន។" }];
+                }
+            } catch (e) {
+                console.error("Load Error:", e);
+                flashcards = [{ q: "Error ទាញទិន្នន័យ", a: "សូមពិនិត្យអ៊ីនធឺណិត។" }];
+            }
+        }
+
+        async function hostRoom() {
+            if (flashcards.length === 0) return alert("មិនទាន់មានទិន្នន័យទេ!");
+            const btn = document.getElementById('saveHostBtn');
+            const originalText = btn.innerHTML;
+            
+            try {
+                btn.innerHTML = "⏳ កំពុង Save...";
+                btn.disabled = true;
+
+                const newRoomId = Math.random().toString(36).substring(2, 7);
+                
+                const savePromise = db.ref('flashcards_rooms/' + newRoomId).set({
+                    cards: flashcards,
+                    createdAt: firebase.database.ServerValue.TIMESTAMP
+                });
+
+                const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout")), 8000));
+                await Promise.race([savePromise, timeoutPromise]);
+
+                // Update រក្សាទុក ID ថ្មី ដើម្បីកុំឲ្យបាត់ពេល Refresh (F5)
+                currentRoomId = newRoomId;
+                const hostUrl = `${window.location.origin}${window.location.pathname}?room=${newRoomId}`;
+                
+                // ប្តូរ URL ស្វ័យប្រវត្តិនៅលើ Browser
+                window.history.pushState({path: hostUrl}, '', hostUrl);
+
+                const linkBox = document.getElementById('hostLinkBox');
+                linkBox.style.display = 'block';
+                linkBox.innerHTML = `✅ <b>បាន Save ជោគជ័យ!</b><br><br>ផ្ញើ Link នេះឲ្យសិស្ស៖<br><a href="${hostUrl}" target="_blank" style="color:var(--admin-border);">${hostUrl}</a>`;
+            } catch (e) {
+                console.error("Save Error:", e);
+                alert(`❌ បរាជ័យក្នុងការ Save! សូមពិនិត្យអ៊ីនធឺណិតរបស់អ្នកម្តងទៀត។`);
+            } finally {
+                btn.innerHTML = originalText;
+                btn.disabled = false;
+            }
+        }
+
+        async function generateWithAI() {
+            const inputText = document.getElementById('aiInput').value;
+            if (!inputText.trim()) return alert("សូមបញ្ចូលអត្ថបទសិន!");
+            const btn = document.getElementById('generateBtn');
+            btn.innerText = "⏳ កំពុងដំណើរការ... (AI គិត)";
+            btn.disabled = true;
+
+            try {
+                const prompt = `You are an expert educational assistant. Extract key questions and answers from the following text to create flashcards. IMPORTANT RULES: 1. Output ONLY a valid JSON array of objects. 2. Each object must have "q" (Khmer question) and "a" (Khmer answer). 3. For answers with lists, format cleanly using "\\n- " for line breaks. Do not wrap in markdown blocks like \`\`\`json. Text:\n${inputText}`;
+                const response = await puter.ai.chat(prompt, { model: "gemini-2.5-flash-lite" });
+                let resultText = typeof response === 'string' ? response : (response.message?.content || response.toString());
+                const jsonMatch = resultText.match(/\[\s*\{.*\}\s*\]/s);
+                if (jsonMatch) {
+                    const parsedCards = JSON.parse(jsonMatch[0]);
+                    if (parsedCards.length > 0) {
+                        flashcards = parsedCards; currentIndex = 0; updateCardDisplay();
+                        alert("✅ ជោគជ័យ! អ្នកអាចចុច '▶️ លេងសាកល្បង' ដើម្បីមើលសំណួរ។");
+                    } else { throw new Error("ទិន្នន័យទទេ"); }
+                } else { throw new Error("ទម្រង់ JSON ខុស"); }
+            } catch (error) { alert("❌ មានបញ្ហា! សូមសាកល្បងម្ដងទៀត។"); } 
+            finally { btn.innerText = "ផ្ញើទៅ AI (បង្កើត Flashcards)"; btn.disabled = false; }
+        }
+
+        function flipCard() { if(flashcards.length > 0) document.getElementById('flashcard').classList.toggle('is-flipped'); }
+        
+        function nextCard() {
+            if (flashcards.length === 0) return;
+            const card = document.getElementById('flashcard');
+            if (card.classList.contains('is-flipped')) {
+                card.classList.remove('is-flipped');
+                setTimeout(() => { changeIndexAndDisplay('next'); }, 300);
+            } else { changeIndexAndDisplay('next'); }
+        }
+
+        function prevCard() {
+            if (flashcards.length === 0) return;
+            const card = document.getElementById('flashcard');
+            if (card.classList.contains('is-flipped')) {
+                card.classList.remove('is-flipped');
+                setTimeout(() => { changeIndexAndDisplay('prev'); }, 300);
+            } else { changeIndexAndDisplay('prev'); }
+        }
+
+        function changeIndexAndDisplay(direction) {
+            if (direction === 'next') {
+                currentIndex = (currentIndex + 1) % flashcards.length;
+            } else if (direction === 'prev') {
+                currentIndex = (currentIndex - 1 + flashcards.length) % flashcards.length; 
+            }
+            updateCardDisplay(); 
+        }
+
+        function updateCardDisplay() {
+            if (flashcards.length === 0) return;
+            document.getElementById('question-text').innerText = flashcards[currentIndex].q;
+            document.getElementById('answer-text').innerText = flashcards[currentIndex].a;
+            document.getElementById('card-counter').innerText = `${currentIndex + 1} / ${flashcards.length}`;
+            document.querySelector('.card-front .card-text-container').scrollTop = 0;
+            document.querySelector('.card-back .card-text-container').scrollTop = 0;
+        }
+
+        function openLogin() {
+            if (localStorage.getItem('adminIsLoggedIn') === 'true') document.getElementById('setupModal').style.display = 'flex';
+            else document.getElementById('loginModal').style.display = 'flex';
+        }
+        function closeModal(id) {
+            document.getElementById(id).style.display = 'none';
+            if(id === 'loginModal') document.getElementById('adminPass').value = '';
+        }
+        function checkLogin() {
+            if (document.getElementById('adminPass').value === 'diploma') { 
+                localStorage.setItem('adminIsLoggedIn', 'true');
+                closeModal('loginModal'); document.getElementById('setupModal').style.display = 'flex';
+            } else alert('Password ខុសហើយ!');
+        }
+        function logoutAdmin() { localStorage.removeItem('adminIsLoggedIn'); closeModal('setupModal'); }
+    </script>
+</body>
+</html>
